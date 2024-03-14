@@ -11,6 +11,7 @@
 #include <U8g2lib.h>
 #include "GpioSet.h"
 #include "ParamGroup.hpp"
+#include "EepromData.hpp"
 
 #define EXSETMENU_MAX 1
 
@@ -23,6 +24,7 @@ const static char *settingNames[EXSETMENU_MAX][4] = {
 extern byte mode0;
 extern byte mode1;
 extern byte mode2;
+extern UserConfig userConfig;
 
 extern byte minValue;
 static byte maxCVMode = 2;
@@ -30,16 +32,12 @@ static byte maxCV2Pot = POTS_MAX - 1;
 static byte maxCVDepth = 100;
 static ParamGroup settingGroup[EXSETMENU_MAX];
 
-byte assignCVMode = 0;
-byte assignCV2Pot = 2;
-byte assignCVDepth = 50;
-
 static byte *settingValues[EXSETMENU_MAX][POTS_MAX][4] =
 {
     {
-        {&assignCVMode, &minValue, &maxCVMode, &mode2},
-        {&assignCV2Pot, &minValue, &maxCV2Pot, &mode1},
-        {&assignCVDepth, &minValue, &maxCVDepth, &mode1}, 
+        {&userConfig.assignCVMode, &minValue, &maxCVMode, &mode2},
+        {&userConfig.assignCV2Pot, &minValue, &maxCV2Pot, &mode1},
+        {&userConfig.assignCVDepth, &minValue, &maxCVDepth, &mode1}, 
     },
 };
 
