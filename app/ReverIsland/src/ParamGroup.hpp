@@ -19,6 +19,8 @@
 #define POTS_ROW 1
 #endif
 
+// #define FILL_BAR
+
 byte mode0 = 0;
 byte mode1 = 1;
 byte mode2 = 2;
@@ -103,9 +105,11 @@ public:
 
             byte value = (byte)constrain(map(valueItem, _MinItems[i], _MaxItems[i], 1, _maxWidth - 1), 1, _maxWidth - 1);
 
+#ifdef FILL_BAR
             // value fill
             if (value > 1)
                 _pU8g2->drawBox(_offsetX + 1, height + 1, value, _frameHeight - 2);
+#endif
 
             // pots indicator
             uint16_t current = values[i];
