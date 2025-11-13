@@ -9,9 +9,9 @@
 
 #include <Arduino.h>
 #include <U8g2lib.h>
-#include "GpioSet.h"
+#include "basicconfig.h"
 #include "ParamGroup.hpp"
-#include "EepromData.hpp"
+#include "SystemConfig.hpp"
 
 #define EXSETMENU_MAX 1
 
@@ -24,7 +24,7 @@ const static char *settingNames[EXSETMENU_MAX][4] = {
 extern byte mode0;
 extern byte mode1;
 extern byte mode2;
-extern UserConfig userConfig;
+extern EEPROMConfigIO<SystemConfig> systemConfig;
 
 extern byte minValue;
 static byte maxCVMode = 2;
@@ -35,9 +35,9 @@ static ParamGroup settingGroup[EXSETMENU_MAX];
 static byte *settingValues[EXSETMENU_MAX][POTS_MAX][4] =
 {
     {
-        {&userConfig.assignCVMode, &minValue, &maxCVMode, &mode2},
-        {&userConfig.assignCV2Pot, &minValue, &maxCV2Pot, &mode1},
-        {&userConfig.assignCVDepth, &minValue, &maxCVDepth, &mode1}, 
+        {&systemConfig.Config.assignCVMode, &minValue, &maxCVMode, &mode2},
+        {&systemConfig.Config.assignCV2Pot, &minValue, &maxCV2Pot, &mode1},
+        {&systemConfig.Config.assignCVDepth, &minValue, &maxCVDepth, &mode1}, 
     },
 };
 

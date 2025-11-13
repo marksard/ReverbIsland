@@ -1,12 +1,11 @@
 /*!
- * gpio setting
+ * basicconfig setting
  * Copyright 2023 marksard
  * This software is released under the MIT license.
  * see https://opensource.org/licenses/MIT
  */ 
 
 #pragma once
-
 #include <Arduino.h>
 
 // #define rev100
@@ -37,5 +36,10 @@
 #define CV A3
 
 #define POTS_MAX 3
-#define POTS_BIT 12
 #define POTS_MAX_VALUE 4095
+#define ADC_BIT 12
+#define ADC_RESO 4096
+#define PWM_RESO 4096
+
+#define EEPROM_SLAVE_SDA 6
+#define EEPROM_SLAVE_SCL 7

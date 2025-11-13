@@ -9,7 +9,7 @@
 
 #include <Arduino.h>
 #include <U8g2lib.h>
-#include "GpioSet.h"
+#include "basicconfig.h"
 
 #ifdef PROTO
 #define TITLE_ROW 3

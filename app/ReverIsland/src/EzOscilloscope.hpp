@@ -10,7 +10,7 @@
 
 #include <Arduino.h>
 #include <U8g2lib.h>
-#include "SmoothAnalogRead.hpp"
+#include "../lib/SmoothAnalogRead.hpp"
 
 #define DATA_BIT 12
 #define DATA_MAX_VALUE 4095

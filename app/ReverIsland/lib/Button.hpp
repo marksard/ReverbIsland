@@ -13,35 +13,51 @@ class Button
 {
 public:
     Button() {}
-    Button(byte pin)
+    Button(uint8_t pin)
     {
         init(pin);
     }
     
     /// @brief ピン設定
     /// @param pin
-    void init(byte pin)
+    void init(uint8_t pin, bool needWait = true, bool pullup = true, bool invert = false)
     {
         _pin = pin;
         _pinState = 0;
         _holdStage = 0;
-        _holdTime = 500;
+        _holdTime = 500*1000;
+        _lastMicros = 0;
+        _leadLastMicros = 0;
+        _lastResult = 0;
+        _invert = invert;
 
-        pinMode(pin, INPUT_PULLUP);
+        pinMode(pin, pullup ? INPUT_PULLUP : INPUT);
 
         // 空読み
         for(int i = 0; i < 8; ++i)
         {
-            getState();
+            uint8_t value = readPin();
+            _pinState = (_pinState << 1) | value;
         }
+
+        _needWait = needWait;
     }
 
     /// @brief ボタン状態を取得
     /// @return 0:None 1:Button down 2:Button up 3:Holding 4:Holded
-    inline byte getState()
+    inline uint8_t getState()
     {
-        byte result = 0;
-        byte value = readPin();
+        uint8_t value = readPin();
+        ulong micro = micros();
+
+        if (_needWait && (micros() - _leadLastMicros) < 1000)
+        {
+            return _lastResult;
+        }
+
+        _leadLastMicros = micros();
+        _lastResult = 0;
+
         // 簡単チャタ取り
         _pinState = (_pinState << 1) | value;
 
@@ -52,38 +68,26 @@ public:
             if (_pinState == 0x0F)
             {
                 _holdStage = 0;
-                result = 4;
+                _lastResult = 4;
             }
             else if (_pinState == 0x00)
             {
-                _holdStage = 3;
-                result = 3;
+                _lastResult = 3;
             }
 
-            return result;
-        }
-        else if (_holdStage == 3)
-        {
-            // Holded
-            if (_pinState == 0x0F)
-            {
-                _holdStage = 0;
-                result = 4;
-            }
-            // nothing
-            return result;
+            return _lastResult;
         }
 
         // Button down
         if (_pinState == 0xF0)
         {
-            result = 1;
+            _lastResult = 1;
             _holdStage = 0;
         }
         // Button up
         else if (_pinState == 0x0F)
         {
-            result = 2;
+            _lastResult = 2;
             _holdStage = 0;
         }
         // Hold check
@@ -93,34 +97,41 @@ public:
             if (_holdStage == 0)
             {
                 _holdStage = 1;
-                _lastMillis = millis();
+                _lastMicros = micros();
             }
-            // Hold confirm (1sec)
-            else if (millis() >= _lastMillis + _holdTime)
+            // Hold confirm
+            else if ((micros() - _lastMicros) >= _holdTime)
             {
                 _holdStage = 2;
             }
         }
 
-        return result;
+        return _lastResult;
     }
 
     void setHoldTime(int16_t mills)
     {
-        _holdTime = mills;
+        _holdTime = mills * 1000;
     }
 
+    uint8_t getValue() { return _lastResult; }
+
 protected:
-    byte _pin;
-    byte _pinState;
-    byte _holdStage;
-    unsigned long _lastMillis;
-    int16_t _holdTime;
+    uint8_t _pin;
+    uint8_t _pinState;
+    uint8_t _holdStage;
+    ulong _lastMicros;
+    ulong _holdTime;
+    ulong _leadLastMicros;
+    uint8_t _lastResult;
+    bool _needWait;
+    bool _invert;
 
     /// @brief ピン値読込
     /// @return
-    virtual byte readPin()
+    virtual uint8_t readPin()
     {
-        return digitalRead(_pin);
+        bool result = gpio_get(_pin);
+        return _invert ? !result : result;
     }
 };

@@ -3,26 +3,31 @@
  * Copyright 2023 marksard
  * This software is released under the MIT license.
  * see https://opensource.org/licenses/MIT
- */ 
+ */
 
+#include <Arduino.h>
+#include <EEPROM.h>
 #include <hardware/pwm.h>
+#include <hardware/gpio.h>
 #include <U8g2lib.h>
-#include "Button.hpp"
-#include "SmoothAnalogRead.hpp"
-#include "EzOscilloscope.hpp"
+#include "../lib/Button.hpp"
+#include "../lib/SmoothAnalogRead.hpp"
+#include "../lib/EEPROMConfigIO.hpp"
+#include "../lib/pwm_wrapper.h"
+#include "basicconfig.h"
+#include "SystemConfig.hpp"
+
 #include "Presets.hpp"
 #include "Settings.hpp"
-#include "GpioSet.h"
-#include "EepromData.hpp"
+#include "EzOscilloscope.hpp"
+#include "i2c24LC32Emu.hpp"
 
-UserConfig userConfig;
+EEPROMConfigIO<SystemConfig> systemConfig(0);
 
 // 操作関係
 static Button sw0;
 static Button sw1;
 static SmoothAnalogRead pots[POTS_MAX];
-static uint potSlices[POTS_MAX] = {0};
-static uint potChs[POTS_MAX] = {PWM_CHAN_A, PWM_CHAN_B, PWM_CHAN_A};
 static uint pwmPotGpios[POTS_MAX] = {PWM_POT0, PWM_POT1, PWM_POT2};
 
 static SmoothAnalogRead cv;
@@ -33,6 +38,29 @@ static U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R2, /* reset=*/U8X8_PIN_NON
 // static int8_t presetIndex = 0;
 static uint16_t potValues[POTS_MAX] = {0};
 static uint16_t potSettingValues[POTS_MAX] = {0};
+static bool isInitOLED = false;
+static uint8_t dispMode = 0;
+static uint8_t unlock[3] = {0};
+
+const int _outMask = (1u << T0) | (1u << ROM1) | (1u << ROM2) | (1u << S0) | (1u << S1) | (1u << S2);
+uint32_t _pinMask = 0;
+
+void set_masked_gpio(uint8_t pin, int status)
+{
+    if (status != 0)
+    {
+        _pinMask |= 1u << pin;
+    }
+    else
+    {
+        _pinMask = _pinMask & ~(1u << pin);
+    }
+}
+
+void process_masked_gpio()
+{
+    gpio_put_masked(_outMask, _pinMask);
+}
 
 void initOLED()
 {
@@ -47,31 +75,26 @@ void initOLED()
     initSettings(&u8g2);
 }
 
-void initRomBit()
-{
-    pinMode(T0, OUTPUT);
-    pinMode(ROM1, OUTPUT);
-    pinMode(ROM2, OUTPUT);
-}
-
 // プリセットの現在値から現在のROM/EEPROM切り替え設定を行う
-void setRomBit(byte index)
+void setRomBit(uint8_t index)
 {
-    static byte mapIndexOld = 255;
-    byte mapIndex = index / PRESET_SELECT_MAX;
+    return;
+
+    static uint8_t mapIndexOld = 255;
+    uint8_t mapIndex = index / PRESET_SELECT_MAX;
     if (mapIndexOld == mapIndex)
     {
         return;
     }
 
     mapIndexOld = mapIndex;
-    byte t0 = LOW;
-    byte rom1 = LOW;
-    byte rom2 = LOW;
+    uint8_t t0 = LOW;
+    uint8_t rom1 = LOW;
+    uint8_t rom2 = LOW;
     switch (mapIndex)
     {
     case 0:
-        t0 = LOW;
+        t0 = HIGH;
         rom1 = HIGH;
         rom2 = HIGH;
         break;
@@ -92,22 +115,15 @@ void setRomBit(byte index)
         break;
     }
 
-    digitalWrite(T0, t0);
-    digitalWrite(ROM1, rom1);
-    digitalWrite(ROM2, rom2);
-}
-
-void initPresetBit()
-{
-    pinMode(S0, OUTPUT);
-    pinMode(S1, OUTPUT);
-    pinMode(S2, OUTPUT);
+    gpio_put(T0, t0);
+    gpio_put(ROM1, rom1);
+    gpio_put(ROM2, rom2);
 }
 
 // プリセットの現在値からプリセット設定を行う
-void setPresetBit(byte index)
+void setPresetBit(uint8_t index)
 {
-    static byte indexOld = 255;
+    static uint8_t indexOld = 255;
     if (indexOld == index)
     {
         return;
@@ -115,26 +131,9 @@ void setPresetBit(byte index)
 
     indexOld = index;
     // presetIndexは8以上入るがretReadで3bitしか読んでないので問題なし
-    digitalWrite(S0, bitRead(index, 0));
-    digitalWrite(S1, bitRead(index, 1));
-    digitalWrite(S2, bitRead(index, 2));
-}
-
-void initPWMPotsOut()
-{
-    for (byte i = 0; i < POTS_MAX; ++i)
-    {
-        // GP0-GP3のピン機能をPWMに設定
-        gpio_set_function(pwmPotGpios[i], GPIO_FUNC_PWM);
-        // GP0-GP3のPWMスライスを取得
-        potSlices[i] = pwm_gpio_to_slice_num(pwmPotGpios[i]);
-        // PWM周期
-        // 31.25kHz ビットは設定による
-        pwm_set_clkdiv(potSlices[i], 3.90625);
-        pwm_set_wrap(potSlices[i], POTS_MAX_VALUE);
-        // PWM出力イネーブル
-        pwm_set_enabled(potSlices[i], true);
-    }
+    gpio_put(S0, bitRead(index, 0));
+    gpio_put(S1, bitRead(index, 1));
+    gpio_put(S2, bitRead(index, 2));
 }
 
 template <typename su = uint8_t>
@@ -147,91 +146,54 @@ su constrainCyclic(su value, su min, su max)
     return value;
 }
 
-void initController()
-{
-    // internal regulator output mode -> PWM
-    pinMode(23, OUTPUT);
-    digitalWrite(23, HIGH);
-
-    // ADC解像度とパルス出力解像度はあわせること
-    analogReadResolution(POTS_BIT);
-    sw0.init(SW0);
-    sw1.init(SW1);
-    sw0.setHoldTime(1000);
-    sw1.setHoldTime(1000);
-    pots[0].init(POT0);
-    pots[1].init(POT1);
-    pots[2].init(POT2);
-
-    // 空読みして内部状態を安定させる
-    for (byte i = 0; i < 255; ++i)
-    {
-        pots[0].analogRead();
-        pots[1].analogRead();
-        pots[2].analogRead();
-    }
-
-    cv.init(CV);
-    ezOscillo.init(&u8g2, &cv, POTS_ROW * 16);
-
-    initRomBit();
-    setRomBit(userConfig.presetIndex);
-
-    initPresetBit();
-    setPresetBit(userConfig.presetIndex);
-
-    initPWMPotsOut();
-}
-
-static byte unlock[3] = {0};
 void resetUnlock()
 {
-    saveUserConfig(&userConfig);
-    for (byte i = 0; i < 3; ++i)
+    systemConfig.saveUserConfig();
+    for (uint8_t i = 0; i < 3; ++i)
     {
         unlock[i] = 0;
     }
 }
 
-void updatePresetsValues()
+void updatePresetsValues(bool forceUpdate = false)
 {
     // ポット処理更新
-    for (byte i = 0; i < POTS_MAX; ++i)
+    for (uint8_t i = 0; i < POTS_MAX; ++i)
     {
         uint16_t readValue = pots[i].analogRead();
-        byte value = (*(byte *)(values[userConfig.presetIndex][i][0]));
-        byte min = (*(byte *)values[userConfig.presetIndex][i][1]);
-        byte max = (*(byte *)values[userConfig.presetIndex][i][2]);
-        byte pot8bit = constrain(map(readValue, 0, POTS_MAX_VALUE, min, max), min, max);
-        if (pot8bit == value)
+        uint8_t value = (*(uint8_t *)(values[systemConfig.Config.presetIndex][i][0]));
+        uint8_t min = (*(uint8_t *)values[systemConfig.Config.presetIndex][i][1]);
+        uint8_t max = (*(uint8_t *)values[systemConfig.Config.presetIndex][i][2]);
+        uint8_t pot8bit = constrain(map(readValue, 0, POTS_MAX_VALUE, min, max), min, max);
+        if (pot8bit == value || forceUpdate)
         {
             unlock[i] = 1;
         }
 
         uint16_t potPulseValue = 0;
         // CV入力の加算処理
-        if (userConfig.assignCV2Pot == i && userConfig.assignCVDepth > 0)
+        if (systemConfig.Config.assignCV2Pot == i && systemConfig.Config.assignCVDepth > 0)
         {
-            uint16_t cvValue = cv.analogRead() * (0.01 * userConfig.assignCVDepth);
-            uint16_t uniHalfPoint = (uint16_t)(POTS_MAX_VALUE * (0.01 * userConfig.assignCVDepth)) >> 1;
+            uint16_t cvValue = cv.analogReadDirectFast() * (0.01 * systemConfig.Config.assignCVDepth);
+            uint16_t uniHalfPoint = (uint16_t)(POTS_MAX_VALUE * (0.01 * systemConfig.Config.assignCVDepth)) >> 1;
 
-            byte cv8bit = constrain(map(cvValue, 0, POTS_MAX_VALUE, min, max), min, max);
-            byte uniHalfPoint8bit = constrain(map(uniHalfPoint, 0, POTS_MAX_VALUE, min, max), min, max);
+            uint8_t cv8bit = constrain(map(cvValue, 0, POTS_MAX_VALUE, min, max), min, max);
+            uint8_t uniHalfPoint8bit = constrain(map(uniHalfPoint, 0, POTS_MAX_VALUE, min, max), min, max);
 
             uint16_t addCv = 0;
-            byte addCv8bit = 0;
+            uint8_t addCv8bit = 0;
 
-            if (userConfig.assignCVMode == 0)
+            if (systemConfig.Config.assignCVMode == 0)
             {
                 addCv = readValue;
                 addCv8bit = pot8bit;
             }
-            else if (userConfig.assignCVMode == 1)
+            else if (systemConfig.Config.assignCVMode == 1)
             {
                 addCv = constrain(readValue + cvValue, 0, POTS_MAX_VALUE);
                 addCv8bit = constrain(pot8bit + cv8bit, min, max);
             }
-            else if (userConfig.assignCVMode == 2)
+            else if (systemConfig.Config.assignCVMode == 2)
             {
                 long cvUni = constrain((long)(cvValue - uniHalfPoint), -POTS_MAX_VALUE, POTS_MAX_VALUE);
                 addCv = constrain(readValue + cvUni, 0, POTS_MAX_VALUE);
@@ -241,42 +203,35 @@ void updatePresetsValues()
             }
 
             potPulseValue = addCv;
-            (*(byte *)(values[userConfig.presetIndex][i][0])) = addCv8bit;
-            // FV-1へポットの値をパルス出力
-            pwm_set_chan_level(potSlices[i], potChs[i], potPulseValue);
-            // Serial.print("2,");
+            (*(uint8_t *)(values[systemConfig.Config.presetIndex][i][0])) = addCv8bit;
+            pwm_set_gpio_level(pwmPotGpios[i], potPulseValue);
         }
         else if (unlock[i])
         {
             potPulseValue = readValue;
-            (*(byte *)(values[userConfig.presetIndex][i][0])) = pot8bit;
-            // FV-1へポットの値をパルス出力
-            pwm_set_chan_level(potSlices[i], potChs[i], potPulseValue);
-            // Serial.print("1,");
+            (*(uint8_t *)(values[systemConfig.Config.presetIndex][i][0])) = pot8bit;
+            pwm_set_gpio_level(pwmPotGpios[i], potPulseValue);
         }
         else
         {
             potPulseValue = map(value, min, max, 0, POTS_MAX_VALUE);
-            // FV-1へポットの値をパルス出力
-            pwm_set_chan_level(potSlices[i], potChs[i], potPulseValue);
-            // Serial.print("0,");
+            pwm_set_gpio_level(pwmPotGpios[i], potPulseValue);
         }
         potValues[i] = readValue;
     }
-        // Serial.println("");
 }
 
 void updateSettings()
 {
-    byte settingIndex = 0;
+    uint8_t settingIndex = 0;
     // ポット処理更新
-    for (byte i = 0; i < POTS_MAX; ++i)
+    for (uint8_t i = 0; i < POTS_MAX; ++i)
     {
         uint16_t readValue = pots[i].analogRead();
-        byte value = (*(byte *)(settingValues[settingIndex][i][0]));
-        byte min = (*(byte *)settingValues[settingIndex][i][1]);
-        byte max = (*(byte *)settingValues[settingIndex][i][2]);
-        byte pot8bit = constrain(map(readValue, 0, POTS_MAX_VALUE, min, max), min, max);
+        uint8_t value = (*(uint8_t *)(settingValues[settingIndex][i][0]));
+        uint8_t min = (*(uint8_t *)settingValues[settingIndex][i][1]);
+        uint8_t max = (*(uint8_t *)settingValues[settingIndex][i][2]);
+        uint8_t pot8bit = constrain(map(readValue, 0, POTS_MAX_VALUE, min, max), min, max);
         if (pot8bit == value)
         {
             unlock[i] = 1;
@@ -284,119 +239,186 @@ void updateSettings()
 
         if (unlock[i])
         {
-            (*(byte *)(settingValues[settingIndex][i][0])) = pot8bit;       
+            (*(uint8_t *)(settingValues[settingIndex][i][0])) = pot8bit;
         }
 
         potSettingValues[i] = readValue;
     }
 }
 
-static byte dispMode = 0;
-void updateController()
+void updatePresetMenu(uint8_t stateSw0, uint8_t stateSw1)
 {
-    // static byte lastPresetIndex = userConfig.presetIndex;
-    byte stateSw0 = sw0.getState();
-    byte stateSw1 = sw1.getState();
-    if (dispMode == 0)
+    updatePresetsValues();
+    // ボタン処理：プリセット変更
+    if (stateSw0 == 2)
     {
-        updatePresetsValues();
-        // ボタン処理：プリセット変更
-        if (stateSw0 == 2)
-        {
-            userConfig.presetIndex = constrainCyclic(userConfig.presetIndex + 1, 0, PRESET_TOTAL - 1);
-            setRomBit(userConfig.presetIndex);
-            setPresetBit(userConfig.presetIndex);
-        }
-        else if (stateSw0 == 3)
-        {
-            dispMode = 1;
-            resetUnlock();
-        }
-        else if (stateSw1 == 2)
-        {
-            userConfig.presetIndex = constrainCyclic(userConfig.presetIndex - 1, 0, PRESET_TOTAL - 1);
-            setRomBit(userConfig.presetIndex);
-            setPresetBit(userConfig.presetIndex);
-        }
-        else if (stateSw1 == 3)
-        {
-            dispMode = 2;
-            resetUnlock();
-        }
+        systemConfig.Config.presetIndex = constrainCyclic(systemConfig.Config.presetIndex + 1, 0, PRESET_TOTAL - 1);
+        setRomBit(systemConfig.Config.presetIndex);
+        setPresetBit(systemConfig.Config.presetIndex);
     }
-    else if (dispMode == 1)
+    else if (stateSw0 == 4)
     {
-        updatePresetsValues();
-        if (stateSw0 == 2)
-        {
-            ezOscillo.incDelay();
-        }
-        else if (stateSw0 == 3)
-        {
-            dispMode = 0;
-            resetUnlock();
-        }
-        else if (stateSw1 == 2)
-        {
-            ezOscillo.decDelay();
-        }
-        else if (stateSw1 == 3)
-        {
-            dispMode = 2;
-            resetUnlock();
-        }
+        dispMode = 1;
+        resetUnlock();
     }
-    else if (dispMode == 2)
+    else if (stateSw1 == 2)
     {
-        updateSettings();
-        if (stateSw0 == 2)
-        {
-        }
-        else if (stateSw0 == 3)
-        {
-            dispMode = 1;
-            resetUnlock();
-        }
-        else if (stateSw1 == 2)
-        {
-        }
-        else if (stateSw1 == 3)
-        {
-            dispMode = 0;
-            resetUnlock();
-        }
+        systemConfig.Config.presetIndex = constrainCyclic(systemConfig.Config.presetIndex - 1, 0, PRESET_TOTAL - 1);
+        setRomBit(systemConfig.Config.presetIndex);
+        setPresetBit(systemConfig.Config.presetIndex);
     }
-    
+    else if (stateSw1 == 4)
+    {
+        dispMode = 2;
+        resetUnlock();
+    }
+}
+
+void updateOscillo(uint8_t stateSw0, uint8_t stateSw1)
+{
+    updatePresetsValues();
+    if (stateSw0 == 2)
+    {
+        ezOscillo.incDelay();
+    }
+    else if (stateSw0 == 4)
+    {
+        dispMode = 0;
+        resetUnlock();
+    }
+    else if (stateSw1 == 2)
+    {
+        ezOscillo.decDelay();
+    }
+    else if (stateSw1 == 4)
+    {
+        dispMode = 2;
+        resetUnlock();
+    }
+}
+
+void updateCVSetting(uint8_t stateSw0, uint8_t stateSw1)
+{
+    updateSettings();
+    if (stateSw0 == 2)
+    {
+    }
+    else if (stateSw0 == 4)
+    {
+        dispMode = 1;
+        resetUnlock();
+    }
+    else if (stateSw1 == 2)
+    {
+    }
+    else if (stateSw1 == 4)
+    {
+        dispMode = 0;
+        resetUnlock();
+    }
 }
 
 // CPU 1は操作系専用
 void setup()
 {
-    Serial.begin(9600);
-    initEEPROM();
-    loadUserConfig(&userConfig);
-    initController();
+    // Serial.begin(9600);
+    // while (!Serial)
+    // {
+    // }
+    // sleep_ms(500);
+
+    pinMode(T0, OUTPUT);
+    gpio_put(T0, LOW);
+    initI2C24LC32Emu(i2c1, EEPROM_SLAVE_SDA, EEPROM_SLAVE_SCL);
+    sleep_ms(500);
+    gpio_put(T0, HIGH);
+    sleep_ms(500);
+
+    analogReadResolution(ADC_BIT);
+    pinMode(23, OUTPUT);
+    gpio_put(23, HIGH);
+
+    pinMode(ROM1, OUTPUT);
+    pinMode(ROM2, OUTPUT);
+    pinMode(S0, OUTPUT);
+    pinMode(S1, OUTPUT);
+    pinMode(S2, OUTPUT);
+
+    sw0.init(SW0);
+    sw1.init(SW1);
+    sw0.setHoldTime(1000);
+    sw1.setHoldTime(1000);
+    cv.init(CV);
+    pots[0].init(POT0);
+    pots[1].init(POT1);
+    pots[2].init(POT2);
+    initPWM(pwmPotGpios[0], PWM_RESO);
+    initPWM(pwmPotGpios[1], PWM_RESO);
+    initPWM(pwmPotGpios[2], PWM_RESO);
+
+    // 空読みして内部状態を安定させる
+    for (uint8_t i = 0; i < 255; ++i)
+    {
+        potValues[0] = pots[0].analogReadDirectFast();
+        potValues[1] = pots[1].analogReadDirectFast();
+        potValues[2] = pots[2].analogReadDirectFast();
+    }
+
+    systemConfig.initEEPROM();
+    systemConfig.loadUserConfig();
+
+    setPresetBit(systemConfig.Config.presetIndex);
+    setRomBit(systemConfig.Config.presetIndex);
+
+    updatePresetsValues(true);
+    ezOscillo.init(&u8g2, &cv, POTS_ROW * 16);
+    initOLED();
+    isInitOLED = true;
 }
 
 void loop()
 {
-    updateController();
-    delay(1);
+    // static uint8_t lastPresetIndex = systemConfig.Config.presetIndex;
+    uint8_t stateSw0 = sw0.getState();
+    uint8_t stateSw1 = sw1.getState();
+
+    switch (dispMode)
+    {
+    case 0:
+        updatePresetMenu(stateSw0, stateSw1);
+        break;
+    case 1:
+        updateOscillo(stateSw0, stateSw1);
+        break;
+    case 2:
+        updateCVSetting(stateSw0, stateSw1);
+        break;
+    default:
+        break;
+    }
+
+    sleep_ms(1);
+    tight_loop_contents();
 }
 
 // CPU 2は表示専用
 void setup1()
 {
-    initOLED();
-    dispPresets(&u8g2, userConfig.presetIndex, potValues);
 }
 
 void loop1()
 {
+    if (isInitOLED == false)
+    {
+        sleep_ms(33);
+        tight_loop_contents();
+        return;
+    }
+
     switch (dispMode)
     {
     case 0:
-        dispPresets(&u8g2, userConfig.presetIndex, potValues);
+        dispPresets(&u8g2, systemConfig.Config.presetIndex, potValues);
         break;
     case 1:
         ezOscillo.play();
@@ -404,7 +426,10 @@ void loop1()
     case 2:
         dispSettings(&u8g2, potSettingValues);
         break;
+    default:
+        break;
     }
-    // 30fpsで更新
-    delay(33);
+
+    sleep_ms(33);
+    tight_loop_contents();
 }
