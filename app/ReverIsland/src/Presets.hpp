@@ -29,18 +29,15 @@ const static char *names[PRESET_TOTAL][4] = {
     // {"Reverb 1    ", "Reverb Time ", "HF Filter   ", "LF Filter   "},
     // {"Reverb 2    ", "Reverb Time ", "HF Filter   ", "LF Filter   "},
 
-    // EEPROM A（例）marksard selection vol.2 
-    {"ShimmerRvOct", "Shimmer     ", "Time        ", "Damping     "}, // dattorro-shimmer_oct_var-lvl(Dattorro Mix Reverb)  dattorro-shimmer_oct_var-lvl.spn
-    {"Plate Reverb", "Reverb level", "Reverb time ", "Damping     "}, // Plate Reverb - Dattorro(Dattorro)  dattorro.spn
-    {"Echo Reverb ", "Delay       ", "Repeat      ", "Reverb      "}, // Echo Reverb(Spin Semi)  3K_V1_4_ECHO-REV.spn
-    {"3TCascadeChr", "Time 1      ", "Time 2      ", "Time 3      "}, // Triple Tap Cascaded Delay - Stereo w/ Chorus(Graham Biswell)   tripple_echo_cascaded_stereo+chorus.spn
+    // EEPROM A（例）marksard selection vol.3
+    {"Reverb 1    ", "Reverb Time ", "LF Filter   ", "HF Filter   "},
+    {"Reverb 2    ", "Reverb Time ", "Oct Level   ", "Oct Filter  "},
+    {"Echo Reverb ", "Reverb Time ", "Echo Time   ", "Barance     "},
+    {"3Tap Echo   ", "Time 1      ", "Time 2      ", "Time 3      "}, // Triple Tap Cascaded Delay - Stereo w/ Chorus(Graham Biswell)   tripple_echo_cascaded_stereo+chorus.spn
+    {"Pan + Delay ", "Pan         ", "Delay Time  ", "Delay Level "},
     {"StRingModChr", "Blend       ", "CarrierOffst", "Chorus      "}, // Stereo Ring Modulators w/ Chorus(Digital Larry) stereo-ring-modulators-with-chorus.spn
-    {"Pan1        ", "Pan         ", "Delay time  ", "Delay level "}, // Simple Auto Pan - mark_simple_autopan.spn
-    {"Pan2        ", "Pan         ", "Delay time  ", "Delay level "}, // Simple Auto Pan - mark_simple_autopan.spn
-    {"Shimmer     ", "Shimmer     ", "Lowpass freq", "Reverb time "}, // Simple Auto Pan - mark_simple_autopan.spn
-    // {"Soft Clip OD", "Gain Thresh ", "Volume      ", "Tone        "}, // Soft Clipping Overdrive(Jeroen Korterik)  softclipping_overdrive.spn
-    // {"Distortion  ", "Gain        ", "Tone        ", "Dry/Wet mix "}, // Distortion(Firesledge)  bass-fv1-p5-disto.spn
-    // {"SimplAutoPan", "Pan         ", "            ", "            "}, // Simple Auto Pan - mark_simple_autopan.spn
+    {"Soft Clip OD", "Gain Thresh ", "Volume      ", "Tone        "}, // Soft Clipping Overdrive(Jeroen Korterik)  softclipping_overdrive.spn
+    {"Distortion  ", "Gain        ", "Tone        ", "Dry/Wet mix "}, // Distortion(Firesledge)  bass-fv1-p5-disto.spn
 
     // // EEPROM A（例）marksard selection vol.1 
     // {"ShimmerRvOct", "Shimmer     ", "Time        ", "Damping     "}, // dattorro-shimmer_oct_var-lvl(Dattorro Mix Reverb)  dattorro-shimmer_oct_var-lvl.spn

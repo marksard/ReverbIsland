@@ -327,10 +327,11 @@ void setup()
     // }
     // sleep_ms(500);
 
+    initFatFsLoadHex();
     pinMode(T0, OUTPUT);
     gpio_put(T0, LOW);
-    initI2C24LC32Emu(i2c1, EEPROM_SLAVE_SDA, EEPROM_SLAVE_SCL);
     sleep_ms(500);
+    initI2C24LC32Emu(i2c1, EEPROM_SLAVE_SDA, EEPROM_SLAVE_SCL);
     gpio_put(T0, HIGH);
     sleep_ms(500);
 
@@ -396,6 +397,8 @@ void loop()
     default:
         break;
     }
+
+    updateFatFsLoadHex();
 
     sleep_ms(1);
     tight_loop_contents();
