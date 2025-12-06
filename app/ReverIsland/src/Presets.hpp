@@ -32,12 +32,12 @@ const static char *names[PRESET_TOTAL][4] = {
     // EEPROM A（例）marksard selection vol.3
     {"Reverb 1    ", "Reverb Time ", "LF Filter   ", "HF Filter   "},
     {"Reverb 2    ", "Reverb Time ", "Oct Level   ", "Oct Filter  "},
-    {"Echo Reverb ", "Reverb Time ", "Echo Time   ", "Barance     "},
-    {"3Tap Echo   ", "Time 1      ", "Time 2      ", "Time 3      "}, // Triple Tap Cascaded Delay - Stereo w/ Chorus(Graham Biswell)   tripple_echo_cascaded_stereo+chorus.spn
+    {"Delay Reverb", "Reverb Time ", "Delay L     ", "Delay R     "},
+    {"3Tap Echo   ", "Left Tap    ", "Right Tap   ", "FeedbackGain"},
     {"Pan + Delay ", "Pan         ", "Delay Time  ", "Delay Level "},
-    {"StRingModChr", "Blend       ", "CarrierOffst", "Chorus      "}, // Stereo Ring Modulators w/ Chorus(Digital Larry) stereo-ring-modulators-with-chorus.spn
-    {"Soft Clip OD", "Gain Thresh ", "Volume      ", "Tone        "}, // Soft Clipping Overdrive(Jeroen Korterik)  softclipping_overdrive.spn
-    {"Distortion  ", "Gain        ", "Tone        ", "Dry/Wet mix "}, // Distortion(Firesledge)  bass-fv1-p5-disto.spn
+    {"Distortion  ", "Makeup Gain ", "Delay Time  ", "Feedback    "},
+    {"RingModPhase", "RingMod Freq", "Phaser Freq ", "Phaser Width"},
+    {"Chorus      ", "Freq        ", "Width       ", "Dry Level   "},
 
     // // EEPROM A（例）marksard selection vol.1 
     // {"ShimmerRvOct", "Shimmer     ", "Time        ", "Damping     "}, // dattorro-shimmer_oct_var-lvl(Dattorro Mix Reverb)  dattorro-shimmer_oct_var-lvl.spn

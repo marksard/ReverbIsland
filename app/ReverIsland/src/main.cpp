@@ -330,10 +330,10 @@ void setup()
     initFatFsLoadHex();
     pinMode(T0, OUTPUT);
     gpio_put(T0, LOW);
-    sleep_ms(500);
+    sleep_ms(250);
     initI2C24LC32Emu(i2c1, EEPROM_SLAVE_SDA, EEPROM_SLAVE_SCL);
     gpio_put(T0, HIGH);
-    sleep_ms(500);
+    sleep_ms(250);
 
     analogReadResolution(ADC_BIT);
     pinMode(23, OUTPUT);
