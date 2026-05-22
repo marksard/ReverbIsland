@@ -43,3 +43,10 @@
 
 #define EEPROM_SLAVE_SDA 6
 #define EEPROM_SLAVE_SCL 7
+
+#define USE_EEPROM_EMULATION
+#ifdef USE_EEPROM_EMULATION
+// Need to be customized wiring according to the actual circuit. 
+// This is for FV-1 power control. HIGH: power off, LOW: power on
+#define FV1_PWR_EN 9
+#endif

@@ -78,7 +78,12 @@ void initOLED()
 // プリセットの現在値から現在のROM/EEPROM切り替え設定を行う
 void setRomBit(uint8_t index)
 {
+#ifdef USE_EEPROM_EMULATION
+    gpio_put(T0, HIGH); // external
+    gpio_put(ROM1, LOW);
+    gpio_put(ROM2, LOW);
     return;
+#endif
 
     static uint8_t mapIndexOld = 255;
     uint8_t mapIndex = index / PRESET_SELECT_MAX;
@@ -94,7 +99,7 @@ void setRomBit(uint8_t index)
     switch (mapIndex)
     {
     case 0:
-        t0 = HIGH;
+        t0 = LOW;
         rom1 = HIGH;
         rom2 = HIGH;
         break;
@@ -327,23 +332,32 @@ void setup()
     // }
     // sleep_ms(500);
 
-    initFatFsLoadHex();
-    pinMode(T0, OUTPUT);
-    gpio_put(T0, LOW);
-    sleep_ms(250);
-    initI2C24LC32Emu(i2c1, EEPROM_SLAVE_SDA, EEPROM_SLAVE_SCL);
-    gpio_put(T0, HIGH);
-    sleep_ms(250);
-
-    analogReadResolution(ADC_BIT);
+    set_sys_clock_hz(CPU_CLOCK, true);
     pinMode(23, OUTPUT);
     gpio_put(23, HIGH);
 
-    pinMode(ROM1, OUTPUT);
-    pinMode(ROM2, OUTPUT);
+#ifdef USE_EEPROM_EMULATION
+    pinMode(FV1_PWR_EN, OUTPUT);
+    gpio_put(FV1_PWR_EN, HIGH); // power off
+#endif
+
+    pinMode(T0, OUTPUT);
     pinMode(S0, OUTPUT);
     pinMode(S1, OUTPUT);
     pinMode(S2, OUTPUT);
+    pinMode(ROM1, OUTPUT);
+    pinMode(ROM2, OUTPUT);
+    gpio_put(T0, HIGH); // internal
+    gpio_put(S0, HIGH);
+    gpio_put(S1, LOW);
+    gpio_put(S2, HIGH);
+    gpio_put(ROM1, LOW);
+    gpio_put(ROM2, LOW);
+
+#ifdef USE_EEPROM_EMULATION
+    initFatFsLoadHex();
+    initI2C24LC32Emu(i2c1, EEPROM_SLAVE_SDA, EEPROM_SLAVE_SCL);
+#endif
 
     sw0.init(SW0);
     sw1.init(SW1);
@@ -368,17 +382,37 @@ void setup()
     systemConfig.initEEPROM();
     systemConfig.loadUserConfig();
 
-    setPresetBit(systemConfig.Config.presetIndex);
-    setRomBit(systemConfig.Config.presetIndex);
+    // setRomBit(systemConfig.Config.presetIndex);
+    // setPresetBit(systemConfig.Config.presetIndex);
 
     updatePresetsValues(true);
     ezOscillo.init(&u8g2, &cv, POTS_ROW * 16);
     initOLED();
     isInitOLED = true;
+
+#ifdef USE_EEPROM_EMULATION
+    // FV-1 power on
+    gpio_put(FV1_PWR_EN, LOW);
+#endif
 }
+
+// eepromエミュレーションの場合
+// FV-1パワーオン直後はi2Cがまだ不安定なのか、プリセット選択が失敗するので
+// mainループで少し待ってからプリセット選択する
+// eepromエミュレーションでない場合はsetup()で呼んでも問題ないが、処理を一緒にしている
+ulong firstLoadPresetWaitTime = 500;
+bool firstLoadPresetWaitDone = false;
 
 void loop()
 {
+    ulong mills = millis();
+    if (firstLoadPresetWaitDone == false && mills > firstLoadPresetWaitTime)
+    {
+        firstLoadPresetWaitDone = true;
+        setRomBit(systemConfig.Config.presetIndex);
+        setPresetBit(systemConfig.Config.presetIndex);
+    }
+
     // static uint8_t lastPresetIndex = systemConfig.Config.presetIndex;
     uint8_t stateSw0 = sw0.getState();
     uint8_t stateSw1 = sw1.getState();
