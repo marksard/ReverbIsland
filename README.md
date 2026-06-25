@@ -1,6 +1,13 @@
 # Reverb Island
 
-Effector hardware and application using Spin Semi FV-1.
+Effects processor hardware and application using Spin Semi FV-1.
+
+## ⚠️ Deprecated
+
+This hardware revision is no longer recommended.  
+The current version is:
+[https://github.com/marksard/ReverbIslandMkII](https://github.com/marksard/ReverbIslandMkII)  
+This repository is kept for historical reference only.
 
 ## Specification
 
